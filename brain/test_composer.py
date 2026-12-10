@@ -19,6 +19,9 @@ import timbre
 from recall_trace import RecallTrace
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(ROOT))
+from pipeline import toy_score
+
 # A stubbed prediction_error's answer for the trainer's rollout readings (prediction_error(None, pieces, answers=...)):
 # the free-running continuations are scored on the brain's own bars, so they take no value from a test's queue.
 ROLLOUT = {"balanced": .3, "arrangement": .3, "stay": {"balanced": .1}, "change": {"balanced": .5}}
@@ -27,8 +30,19 @@ ROLLOUT = {"balanced": .3, "arrangement": .3, "stay": {"balanced": .1}, "change"
 
 
 class ComposerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        fixture = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(fixture.cleanup)
+        cls.score, cls.pool_path, problems = toy_score.build(fixture.name, tracks=9)
+        if problems:
+            raise ValueError(problems)
+        score = json.loads(cls.score.read_text())
+        score["window_shares"] = {"reference": 0.5, "second": 0.5}
+        cls.score.write_text(json.dumps(score))
+
     def setUp(self):
-        self.pool = json.loads((ROOT / "pool/pool_r6.json").read_text())
+        self.pool = json.loads(self.pool_path.read_text())
         self.book = timbre.teachers(self.pool)
         common.ONOFF = False
         common.set_content(None)
@@ -41,7 +55,7 @@ class ComposerTests(unittest.TestCase):
         self.state[self.start:] = np.concatenate([layer[1] for layer in self.book["layers"]])
 
     def test_controls_are_causal_through_silence(self):
-        token = np.array([[0, 0, 0, 0], [0, 6, 0, 0], [0, 0, 0, 0]])
+        token = np.array([[0, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 0]])
         octave = np.full((3, 3), -1)
         octave[1, 0] = 2
         controls = timbre.track_controls(token, octave, self.book)
@@ -582,11 +596,11 @@ class ComposerTests(unittest.TestCase):
                 return {"balanced": .95}          # always the commonest bar
             return {"balanced": next(errors) if brain is not None else .2}
 
-        pool = ROOT / "pool/pool_underground.json"
+        pool = self.pool_path
         with tempfile.TemporaryDirectory() as directory:
             argv = [
                 "train.py", "--name", "audit", "--out", directory,
-                "--streams", str(ROOT / "corpus/streams_underground.json"),
+                "--streams", str(self.score),
                 "--pool", pool.name, "--synth-controls", str(pool),
                 "--preset", "composer-learned-recall", "--set", "modules=[24,16,12,8]",
                 "--set", "learned_code=24", "--beat-rows", "--synth-rows",
@@ -635,11 +649,11 @@ class ComposerTests(unittest.TestCase):
                 return {"balanced": .95}          # always the commonest bar
             return {"balanced": readings.pop(0) if brain is not None else .2}
 
-        pool = ROOT / "pool/pool_underground.json"
+        pool = self.pool_path
         with tempfile.TemporaryDirectory() as directory:
             argv = [
                 "train.py", "--name", "steady", "--out", directory,
-                "--streams", str(ROOT / "corpus/streams_underground.json"),
+                "--streams", str(self.score),
                 "--pool", pool.name, "--synth-controls", str(pool),
                 "--preset", "composer-learned-recall", "--set", "modules=[24,16,12,8]",
                 "--set", "learned_code=24", "--beat-rows", "--synth-rows",
@@ -695,12 +709,12 @@ class ComposerTests(unittest.TestCase):
                 return {"balanced": .6}           # always the commonest bar
             return {"balanced": readings.pop(0) if brain is not None else .2}
 
-        pool = ROOT / "pool/pool_underground.json"
+        pool = self.pool_path
 
         def run(name, directory, errors, *extra):
             argv = [
                 "train.py", "--name", name, "--out", directory,
-                "--streams", str(ROOT / "corpus/streams_underground.json"),
+                "--streams", str(self.score),
                 "--pool", pool.name, "--synth-controls", str(pool),
                 "--layout", "chain", "--set", "modules=[24,16,12,8]", "--hear-first", "--listen-patience", "1",
                 "--beat-rows", "--synth-rows", "--synth-fill", "--synth-vocab", "factored:8:4", "--clock",
@@ -768,12 +782,12 @@ class ComposerTests(unittest.TestCase):
                 return dict(ROLLOUT)
             return {"balanced": .6 if constant is not None else .2 if brain is None else .5}
 
-        pool = ROOT / "pool/pool_underground.json"
+        pool = self.pool_path
         try:
             with tempfile.TemporaryDirectory() as directory:
                 argv = [
                     "train.py", "--name", "marks", "--out", directory,
-                    "--streams", str(ROOT / "corpus/streams_underground.json"),
+                    "--streams", str(self.score),
                     "--pool", pool.name, "--synth-controls", str(pool),
                     "--layout", "chain", "--set", "modules=[24,16,12,8]", "--hear-first", "--reserve", "inputs",
                     "--beat-rows", "--synth-rows", "--synth-fill", "--synth-vocab", "factored:8:4", "--clock",
@@ -825,12 +839,12 @@ class ComposerTests(unittest.TestCase):
                 raise RuntimeError(message)
             return {"balanced": .5}
 
-        pool = ROOT / "pool/pool_underground.json"
+        pool = self.pool_path
         try:
             with tempfile.TemporaryDirectory() as directory:
                 argv = [
                     "train.py", "--name", "light", "--out", directory,
-                    "--streams", str(ROOT / "corpus/streams_underground.json"),
+                    "--streams", str(self.score),
                     "--pool", pool.name, "--synth-controls", str(pool),
                     "--layout", "chain", "--set", "modules=[24,16,12,8]", "--hear-first", "--reserve", "inputs",
                     "--beat-rows", "--synth-rows", "--synth-fill", "--synth-vocab", "factored:8:4", "--clock",
@@ -869,12 +883,12 @@ class ComposerTests(unittest.TestCase):
                 return dict(ROLLOUT)
             return {"balanced": .6 if constant is not None else .2 if brain is None else .5}
 
-        pool = ROOT / "pool/pool_underground.json"
+        pool = self.pool_path
         try:
             with tempfile.TemporaryDirectory() as directory:
                 argv = [
                     "train.py", "--name", "own", "--out", directory,
-                    "--streams", str(ROOT / "corpus/streams_underground.json"),
+                    "--streams", str(self.score),
                     "--pool", pool.name, "--synth-controls", str(pool),
                     "--layout", "chain", "--set", "modules=[24,16,12,8]", "--hear-first", "--reserve", "inputs",
                     "--beat-rows", "--synth-rows", "--synth-fill", "--synth-vocab", "factored:8:4", "--clock",
@@ -937,12 +951,12 @@ class ComposerTests(unittest.TestCase):
                     raise RuntimeError(message)
             return hear_first(brain, x)
 
-        pool = ROOT / "pool/pool_underground.json"
+        pool = self.pool_path
         try:
             with tempfile.TemporaryDirectory() as directory:
                 argv = [
                     "train.py", "--name", "shaky", "--out", directory,
-                    "--streams", str(ROOT / "corpus/streams_underground.json"),
+                    "--streams", str(self.score),
                     "--pool", pool.name, "--synth-controls", str(pool),
                     "--layout", "chain", "--set", "modules=[24,16,12,8]", "--hear-first",
                     "--beat-rows", "--synth-rows", "--synth-fill", "--synth-vocab", "factored:8:4", "--clock",

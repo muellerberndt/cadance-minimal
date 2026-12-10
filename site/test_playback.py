@@ -40,6 +40,10 @@ def post(path, body=None):
 
 
 class PlaybackTests(unittest.TestCase):
+    def test_release_candidates_have_a_numeric_checkpoint_compatibility_version(self):
+        self.assertEqual(serve._release_number("1.0.0rc1"), (1, 0, 0))
+        self.assertEqual(serve._release_number("0.104.1+local"), (0, 104, 1))
+
     def test_stats_can_load_a_checkpoint_before_the_menu_refreshes(self):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
