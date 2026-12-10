@@ -22,6 +22,13 @@ from pathlib import Path
 
 import numpy as np
 
+
+def _release_number(version):
+    """Read the numeric release so an RC can open compatible checkpoints."""
+    match = re.match(r"^(\d+)\.(\d+)\.(\d+)", version)
+    return tuple(map(int, match.groups())) if match else ()
+
+
 SITE = Path(__file__).resolve().parent
 ROOT = SITE.parent
 sys.path.insert(0, str(ROOT / "brain"))
@@ -30,7 +37,7 @@ sys.path.insert(0, str(ROOT / "brain"))
 from importlib.metadata import PackageNotFoundError, distribution
 try:
     _dist = distribution("cadence-net")
-    _released = Path(_dist.locate_file("")) if tuple(int(x) for x in _dist.version.split(".")[:3]) >= (0, 103, 0) else None
+    _released = Path(_dist.locate_file("")) if _release_number(_dist.version) >= (0, 103, 0) else None
 except (PackageNotFoundError, ValueError):
     _released = None
 _recall_runtime = ROOT / ".cadence103-recall"
@@ -199,10 +206,7 @@ _runtime_covers = _runtime_stamp.with_name(".patch-covers")
 # projection beside a learned code, or plus that and surprise by slot, loads on 0.104.1, which has both
 RELEASE_COVERS = {(0, 104, 1): ("6b3eb1d9703248c52d3555cfb7e302d72d360d02ba5b07a6df293ce07d7f0c96",
                                 "e8cf41673a43b79b75188a052c5f2a610f8a8de0059f6bcd300ec975d10abaf8")}
-try:
-    _library_version = tuple(int(x) for x in cadence.__version__.split(".")[:3])
-except ValueError:
-    _library_version = ()
+_library_version = _release_number(cadence.__version__)
 SUPPORTED_CHECKPOINT_PATCHES = frozenset(
     ([SUPPORTED_CHECKPOINT_PATCH] if SUPPORTED_CHECKPOINT_PATCH else [])
     + (_runtime_covers.read_text().split() if _runtime_covers.is_file() else [])
@@ -1390,7 +1394,7 @@ class Creature:
         if card.get("cadence_patch_sha256") and card["cadence_patch_sha256"] not in SUPPORTED_CHECKPOINT_PATCHES:
             raise ValueError("This checkpoint requires a different Cadence recall patch")
         if card.get("patch_book"):
-            if tuple(map(int, cadence.__version__.split(".")[:3])) < (0, 103, 0):
+            if _library_version < (0, 103, 0):
                 raise ValueError("Composer checkpoints require cadence-net 0.103.0 or newer")
         life = LIVES / f"{name}.life.npz"
         if self.play_mode != "live":

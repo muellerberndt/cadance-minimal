@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [composer-0, composer-1, hierarchy-and-site]
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install -r requirements.txt
+      - name: Run one half of the composer tests
+        if: startsWith(matrix.suite, 'composer-')
+        working-directory: brain
+        env:
+          COMPOSER_SUITE: ${{ matrix.suite }}
+        run: |
+          python - <<'PY'
+          import os
+          import unittest
+
+          from test_composer import ComposerTests
+
+          loader = unittest.defaultTestLoader
+          shard = int(os.environ["COMPOSER_SUITE"].split("-")[1])
+          names = loader.getTestCaseNames(ComposerTests)
+          suite = unittest.TestSuite(ComposerTests(name) for name in names[shard::2])
+          if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful():
+              raise SystemExit(1)
+          PY
+      - name: Check the hierarchy, player, score and Auto DJ
+        if: matrix.suite == 'hierarchy-and-site'
+        run: |
+          python -m unittest discover -s brain -p 'test_hierarchy.py'
+          python -m unittest discover -s site -p 'test_*.py'
+          python -m pipeline.selftest
+          node site/test_autodj.mjs
