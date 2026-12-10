@@ -38,7 +38,9 @@ class ComposerTests(unittest.TestCase):
         if problems:
             raise ValueError(problems)
         score = json.loads(cls.score.read_text())
-        score["window_shares"] = {"reference": 0.5, "second": 0.5}
+        # There are four reference and three second training tracks. Make one
+        # window per track available to each pass of the training-loop tests.
+        score["window_shares"] = {"reference": 4 / 7, "second": 3 / 7}
         cls.score.write_text(json.dumps(score))
 
     def setUp(self):
