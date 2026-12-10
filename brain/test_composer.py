@@ -791,7 +791,7 @@ class ComposerTests(unittest.TestCase):
                     "--pool", pool.name, "--synth-controls", str(pool),
                     "--layout", "chain", "--set", "modules=[24,16,12,8]", "--hear-first", "--reserve", "inputs",
                     "--beat-rows", "--synth-rows", "--synth-fill", "--synth-vocab", "factored:8:4", "--clock",
-                    "--window", "8", "--stride", "4096", "--batch", "8", "--eval-tracks", "1", "--eval-bars", "25",
+                    "--window", "8", "--stride", "4096", "--batch", "3", "--eval-tracks", "1", "--eval-bars", "25",
                     "--gate-bars", "5", "--calibration-bars", "5", "--temps", ".08", "--replay-bars", "5",
                     "--save-every", "1", "--epochs", "2", "--evals-per-epoch", "3",
                     "--eval-minutes", "600", "--read-share", "0.999", "--keep-latest",
