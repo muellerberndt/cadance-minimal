@@ -2,6 +2,7 @@
 import json
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -75,16 +76,25 @@ class StatsStreamTests(unittest.TestCase):
                     return Mock(stdout="", stderr="", returncode=0)
                 return Mock(stdout=bucket[0] if "/checkpoints/" in arguments[3] else "", returncode=0)
 
+            def fetch(source, part, size, progress):
+                self.assertEqual(size, 34128416)
+                part.write_bytes(Path(source).name.encode())
+
             bucket = [""]
+            now = [time.time()]
             with (patch.multiple(serve, ROOT=root, CHECKPOINTS=root / "checkpoints", PINNED=root / "pinned",
-                                 AUDITION=root / "audition"),
-                  patch("subprocess.run", side_effect=aws)):
+                                 AUDITION=root / "audition", BUCKET="s3://fixture", _RESOLVED={}),
+                  patch("time.time", side_effect=lambda: now[0]),
+                  patch("subprocess.run", side_effect=aws),
+                  patch.object(serve, "_fetch", side_effect=fetch)):
                 # The newest checkpoint beside the local curve is copied where the player loads from.
                 self.assertEqual(serve.audition_checkpoint("solo"), "solo_e002")
                 self.assertEqual((root / "audition/solo_e002.npz").read_bytes(), b"e002")
                 self.assertNotIn(["s3", "cp"], calls)
                 # A newer one in the run's folder of the bucket is fetched.
                 bucket[0] = "2099-01-01 00:00:00   34128416 solo_e003.npz\n2099-01-01 00:00:01     169490 solo_e003.json\n"
+                self.assertEqual(serve.audition_checkpoint("solo"), "solo_e002")
+                now[0] += serve.RESOLVE_TTL
                 self.assertEqual(serve.audition_checkpoint("solo"), "solo_e003")
                 self.assertEqual((root / "audition/solo_e003.npz").read_bytes(), b"solo_e003.npz")
                 self.assertEqual(serve._dir("audition"), root / "audition")
@@ -141,31 +151,31 @@ class StatsStreamTests(unittest.TestCase):
             code = serve.check.code_sha()
             bench = {"passed": True, "hold": {"error": .06, "commonest": .75, "repeat": .02, "bar": .2, "lessons": 930, "curve": [[0, .75]]},
                      "rule": {"error": .1, "commonest": .75, "repeat": 1., "bar": .37, "lessons": 930}}
-            (checks / "inst.json").write_text(json.dumps(
-                {"layout": "inst", "code": code, "ready": True, "bench": bench,
+            (checks / "inst_reads.json").write_text(json.dumps(
+                {"layout": "inst_reads", "code": code, "ready": True, "bench": bench,
                  "build": {"passed": True, "problems": [], "neurons": 34176, "synapses": 1}}))
             # a check made before the builder changed does not count
-            (checks / "chain.json").write_text(json.dumps({"layout": "chain", "code": "older", "ready": True, "bench": bench}))
-            run = root / "quality/composer/slate_inst_s1_a"
+            (checks / "split.json").write_text(json.dumps({"layout": "split", "code": "older", "ready": True, "bench": bench}))
+            run = root / "quality/composer/slate_inst_reads_s2_a"
             run.mkdir(parents=True)
             rows = [{"checkpoint": "000", "minutes": 0, "train_error": {"balanced": .76}, "test_error": {"balanced": .75},
-                     "layout": "inst", "blind_baseline": {"train": {"balanced": .53}, "test": {"balanced": .54}}},
+                     "layout": "inst_reads", "blind_baseline": {"train": {"balanced": .53}, "test": {"balanced": .54}}},
                     {"checkpoint": "001", "minutes": 9, "train_error": {"balanced": .4}, "test_error": {"balanced": .5}}]
             (run / "metrics.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
             with patch.multiple(serve, ROOT=root, CHECKPOINTS=root / "checkpoints", PINNED=root / "pinned"):
                 curves = serve.Handler._curves(None)
             slate = {item["layout"]: item for item in curves["slate"]}
             self.assertEqual(list(slate), list(serve.layouts.LAYOUTS))
-            self.assertTrue(slate["inst"]["ready"])
-            self.assertEqual(slate["inst"]["stages"]["build"]["neurons"], 34176)
-            self.assertEqual(slate["inst"]["stages"]["bench"]["hold"]["error"], .06)
-            self.assertNotIn("curve", slate["inst"]["stages"]["bench"]["hold"])
-            self.assertFalse(slate["chain"]["ready"])
-            self.assertEqual(slate["chain"]["stages"], {})
-            self.assertEqual(slate["parts"]["pathways"], 7)
+            self.assertTrue(slate["inst_reads"]["ready"])
+            self.assertEqual(slate["inst_reads"]["stages"]["build"]["neurons"], 34176)
+            self.assertEqual(slate["inst_reads"]["stages"]["bench"]["hold"]["error"], .06)
+            self.assertNotIn("curve", slate["inst_reads"]["stages"]["bench"]["hold"])
+            self.assertFalse(slate["split"]["ready"])
+            self.assertEqual(slate["split"]["stages"], {})
+            self.assertEqual(slate["inst_reads_echo2"]["pathways"], 4)
             # the run names its layout and carries the commonest-bar level its curve is read against
             brain = curves["brains"][0]
-            self.assertEqual(brain["slate"], "inst")
+            self.assertEqual(brain["slate"], "inst_reads")
             self.assertEqual(brain["blind"]["test"]["balanced"], .54)
 
     def test_curves_are_read_again_only_after_a_file_changed(self):
@@ -228,7 +238,7 @@ class StatsStreamTests(unittest.TestCase):
             (checkpoints / "index.json").write_text(json.dumps([card]))
             for runtime, playable in (("wrong", False), ("correct", True)):
                 with patch.multiple(serve, CHECKPOINTS=checkpoints, PINNED=root / "pinned",
-                                    SUPPORTED_CHECKPOINT_PATCH=runtime):
+                                    SUPPORTED_CHECKPOINT_PATCHES=frozenset({runtime})):
                     self.assertEqual(name in serve._installed(), playable)
                     points = serve.training_stats.curves(root, checkpoints, root / "pinned", True, runtime)[0]["points"]
                     self.assertEqual(points[0]["playable"], playable)

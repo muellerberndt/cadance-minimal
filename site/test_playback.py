@@ -110,19 +110,24 @@ class PlaybackTests(unittest.TestCase):
         creature.brain = Mock()
         creature.card = {"name": "old", "tokens_per_layer": 8, "mod_levels": 7, "pool": "pool_v0.json"}
         creature.state = [1] + [0] * 11
-        creature._configure(creature.card)
-        original = (creature.brain, creature.card, creature.state, creature.pool)
         new_card = dict(creature.card, name="new", tokens_per_layer=12, temperature=.08)
         bad_brain = Mock()
         bad_brain.act.side_effect = ValueError("invalid seed")
         seed = ([creature.state] * 2, [[.5, .5]] * 3, "bad", 0)
-        with patch.object(serve, "_LAYOUT_OWNER", [creature]), patch.object(creature, "_read", return_value=(new_card, bad_brain)):
-            with patch.object(serve.Creature, "_seed", return_value=seed):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "pool").mkdir()
+            (root / "pool/pool_v0.json").write_text(json.dumps({"layers": []}))
+            with (patch.multiple(serve, ROOT=root, _LAYOUT_OWNER=[creature]),
+                  patch.object(creature, "_read", return_value=(new_card, bad_brain)),
+                  patch.object(serve.Creature, "_seed", return_value=seed)):
+                creature._configure(creature.card)
+                original = (creature.brain, creature.card, creature.state, creature.pool)
                 with self.assertRaisesRegex(ValueError, "invalid seed"):
                     creature.load("new")
-            self.assertEqual((creature.brain, creature.card, creature.state, creature.pool), original)
-            creature.ensure_layout()
-            self.assertEqual(serve.common.T, 8)
+                self.assertEqual((creature.brain, creature.card, creature.state, creature.pool), original)
+                creature.ensure_layout()
+                self.assertEqual(serve.common.T, 8)
 
     def test_feedback_uses_the_rated_checkpoint_layout(self):
         player = serve.Creature()
