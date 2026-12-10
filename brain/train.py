@@ -772,12 +772,13 @@ def main():
         settings = {**settings, "feedback_marks": {"liked_windows": sum(len(v) for v in marked.values()),
                                                    "liked_bars": sum(n * len(v) for n, v in marked.items()),
                                                    "disliked_windows": len(disliked)}}
-    log = open(out / f"{args.name}.log", "a")
+    log_path = out / f"{args.name}.log"
 
     def say(msg):
         line = f"{datetime.now().strftime('%H:%M:%S')} {args.name} {msg}"
         print(line, flush=True)
-        log.write(line + "\n"); log.flush()
+        with log_path.open("a") as log:
+            log.write(line + "\n")
 
     say(f"preset={args.preset} windows={len(wins)} batch={args.batch} liked windows={sum(len(v) for v in liked.values())} settings={json.dumps(over)}")
     if synth_lesson_groups:
