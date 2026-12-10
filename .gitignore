@@ -3,6 +3,7 @@
 # it is listed here.
 /*
 !/.gitignore
+!/.github/
 !/README.md
 !/LICENSE
 !/requirements.txt
@@ -12,6 +13,11 @@
 !/engine/
 !/tools/
 !/pipeline/
+
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/ci.yml
 
 /docs/*
 !/docs/*.md
