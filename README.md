@@ -17,6 +17,8 @@ connect it to a live composer of your own.
   pipeline as it was built with what was measured at each stage, and a skeleton to fill.
 - [The Cadence tutorial](https://github.com/muellerberndt/cadence/blob/main/docs/tutorials/minimal-techno.md):
   the general lessons of this project, told for any application with many motor slots.
+- [Repair-network theory](https://philpapers.org/rec/MUEAAS-2): the paper on how local repair settles into global agreement, the idea
+  behind Cadence.
 
 ## What is here, and what is not
 
